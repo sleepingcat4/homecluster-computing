@@ -1,0 +1,15 @@
+[Unit]
+Description=Update HomeCluster from its public main branch after local checks
+After=network-online.target
+[Service]
+Type=oneshot
+User=homecluster
+Group=homecluster
+ExecStart=/usr/local/libexec/homecluster-update
+Environment=PIP_DISABLE_PIP_VERSION_CHECK=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+UMask=0027
+MemoryMax=384M
+CPUQuota=20%
+TasksMax=64
+Nice=15

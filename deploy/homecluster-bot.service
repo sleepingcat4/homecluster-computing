@@ -1,0 +1,23 @@
+[Unit]
+Description=Sleeping AI HomeCluster consent bot
+After=network-online.target homecluster-api.service
+[Service]
+User=homecluster
+Group=homecluster
+WorkingDirectory=/srv/homecluster/current
+EnvironmentFile=/etc/homecluster/bot.env
+ExecStart=/srv/homecluster/current/.venv/bin/python -u bot.py
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/homecluster
+MemoryMax=192M
+CPUQuota=10%
+TasksMax=16
+Nice=10
+[Install]
+WantedBy=multi-user.target

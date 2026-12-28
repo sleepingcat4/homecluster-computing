@@ -1,0 +1,9 @@
+[Unit]
+Description=Check HomeCluster main for updates every minute
+[Timer]
+OnBootSec=60
+OnUnitInactiveSec=60
+RandomizedDelaySec=5
+Persistent=true
+[Install]
+WantedBy=timers.target

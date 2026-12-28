@@ -1,0 +1,23 @@
+[Unit]
+Description=Sleeping AI HomeCluster coordinator
+After=network-online.target
+[Service]
+User=homecluster
+Group=homecluster
+WorkingDirectory=/srv/homecluster/current
+EnvironmentFile=/etc/homecluster/api.env
+ExecStart=/srv/homecluster/current/.venv/bin/uvicorn api:app --host 127.0.0.1 --port 18881 --workers 1 --no-access-log
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/homecluster
+MemoryMax=512M
+CPUQuota=20%
+TasksMax=80
+Nice=10
+[Install]
+WantedBy=multi-user.target
