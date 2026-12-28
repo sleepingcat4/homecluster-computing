@@ -6,7 +6,7 @@ from notice import NOTICE,VERSION
 LOG=logging.getLogger('homecluster')
 class Bot:
  def __init__(self):
-  self.token=os.environ['BOT_TOKEN'];self.url=os.environ.get('PUBLIC_URL','https://www.sleeping-ai.com/cluster/');self.store=Store(os.environ.get('STATE_DB','/var/lib/homecluster/state.sqlite3'));self.session=requests.Session()
+  self.token=os.environ['BOT_TOKEN'];self.url=os.environ.get('PUBLIC_URL','https://compute.sleeping-ai.com/');self.store=Store(os.environ.get('STATE_DB','/var/lib/homecluster/state.sqlite3'));self.session=requests.Session()
  def call(self,method,**payload):
   try:
    r=self.session.post(f'https://api.telegram.org/bot{self.token}/{method}',json=payload,timeout=(10,40));r.raise_for_status();body=r.json()

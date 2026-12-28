@@ -30,13 +30,15 @@ class Store:
   PRAGMA journal_mode=WAL;
   CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY,version TEXT,accepted REAL,withdrawn REAL);
   CREATE TABLE IF NOT EXISTS grants(hash TEXT PRIMARY KEY,chat_id INTEGER,expires REAL);
-  CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY,token_hash TEXT UNIQUE,chat_id INTEGER,version TEXT,created REAL,expires REAL,last_seen REAL,revoked INTEGER DEFAULT 0,duty INTEGER,strikes INTEGER DEFAULT 0);
+  CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY,token_hash TEXT UNIQUE,chat_id INTEGER,version TEXT,created REAL,expires REAL,last_seen REAL,revoked INTEGER DEFAULT 0,duty INTEGER,strikes INTEGER DEFAULT 0,draining INTEGER DEFAULT 0);
   CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,operation TEXT,records TEXT,classification TEXT,replicas INTEGER,state TEXT DEFAULT 'queued',created REAL,result TEXT,verification TEXT);
   CREATE TABLE IF NOT EXISTS attempts(job_id TEXT,device_id TEXT,nonce_hash TEXT,expires REAL,status TEXT,digest TEXT,result TEXT,elapsed_ms REAL,PRIMARY KEY(job_id,device_id));
   CREATE INDEX IF NOT EXISTS jobs_state ON jobs(state,created);
   CREATE INDEX IF NOT EXISTS attempts_device ON attempts(device_id,status);
   CREATE TABLE IF NOT EXISTS bot_state(key TEXT PRIMARY KEY,value TEXT);
   ''')
+  with self.db() as db:
+   if 'draining' not in [r[1] for r in db.execute('pragma table_info(devices)')]:db.execute('alter table devices add column draining INTEGER DEFAULT 0')
  @contextlib.contextmanager
  def db(self):
   with self.lock:
@@ -74,6 +76,14 @@ class Store:
   with self.db() as db:
    d=self.device(db,token,False);db.execute('update devices set revoked=1 where id=?',(d['id'],));db.execute("update attempts set status='abandoned' where device_id=? and status='leased'",(d['id'],))
   return {'withdrawn':True}
+ def resume(self,token):
+  with self.db() as db:
+   d=self.device(db,token);db.execute('update devices set draining=0,last_seen=? where id=?',(time.time(),d['id']))
+  return {'ready':True}
+ def drain(self,token):
+  with self.db() as db:
+   d=self.device(db,token);db.execute('update devices set draining=1 where id=?',(d['id'],))
+  return {'draining':True}
  def beat(self,token):
   with self.db() as db:
    d=self.device(db,token);db.execute('update devices set last_seen=? where id=?',(time.time(),d['id']))
@@ -90,6 +100,7 @@ class Store:
   now=time.time()
   with self.db() as db:
    self.prune(db);d=self.device(db,token);db.execute('update devices set last_seen=? where id=?',(now,d['id']))
+   if d['draining']:return {'job':None}
    if db.execute("select 1 from attempts where device_id=? and status='leased'",(d['id'],)).fetchone():raise HTTPException(409,'One active job per device')
    job=db.execute("select * from jobs j where state='queued' and not exists(select 1 from attempts a where a.job_id=j.id and a.device_id=? and a.status in ('leased','submitted')) and (select count(*) from attempts a where a.job_id=j.id and a.status in ('leased','submitted'))<j.replicas order by created limit 1",(d['id'],)).fetchone()
    if not job:return {'job':None}
@@ -97,7 +108,7 @@ class Store:
    return {'job':{'id':job['id'],'operation':job['operation'],'records':json.loads(job['records']),'lease_token':nonce,'expires_at':now+120}}
  def abandon(self,token):
   with self.db() as db:
-   d=self.device(db,token,False);db.execute("update attempts set status='abandoned' where device_id=? and status='leased'",(d['id'],))
+   d=self.device(db,token,False);db.execute('update devices set draining=2 where id=?',(d['id'],));db.execute("update attempts set status='abandoned' where device_id=? and status='leased'",(d['id'],))
   return {'ok':True}
  def complete(self,token,data):
   encoded=canonical(data.results)
@@ -120,7 +131,7 @@ class Store:
    return {'accepted':True,'state':db.execute('select state from jobs where id=?',(data.job_id,)).fetchone()[0]}
  def stats(self):
   with self.db() as db:
-   self.prune(db);return {'online_devices':db.execute('select count(*) from devices where revoked=0 and expires>? and last_seen>?',(time.time(),time.time()-45)).fetchone()[0],'jobs':dict(db.execute('select state,count(*) from jobs group by state')),'operations':list(OPS)}
+   self.prune(db);return {'online_devices':db.execute('select count(*) from devices where revoked=0 and expires>? and last_seen>?',(time.time(),time.time()-45)).fetchone()[0],'available_devices':db.execute('select count(*) from devices where revoked=0 and draining=0 and expires>? and last_seen>?',(time.time(),time.time()-45)).fetchone()[0],'jobs':dict(db.execute('select state,count(*) from jobs group by state')),'operations':list(OPS)}
  def job(self,ident):
   with self.db() as db:
    r=db.execute('select id,operation,replicas,state,created,result,verification from jobs where id=?',(ident,)).fetchone()
@@ -157,6 +168,10 @@ def create_app(path,admin_key):
    rates[ip]=bucket+[now]
    if len(rates)>10000:rates.clear()
   return store.join(data)
+ @app.post('/api/v1/device/resume')
+ def resume(authorization:str|None=Header(default=None)):return store.resume(worker(authorization))
+ @app.post('/api/v1/device/drain')
+ def drain(authorization:str|None=Header(default=None)):return store.drain(worker(authorization))
  @app.post('/api/v1/device/heartbeat')
  def beat(authorization:str|None=Header(default=None)):return store.beat(worker(authorization))
  @app.post('/api/v1/device/leave')

@@ -5,7 +5,7 @@ from operations import compute
 from notice import NOTICE,VERSION
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--url',default='https://www.sleeping-ai.com/cluster/');p.add_argument('--minutes',type=int,choices=[1,5,15,30,60],default=15);p.add_argument('--duty',type=int,choices=[10,25,50],default=25);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--url',default='https://compute.sleeping-ai.com/');p.add_argument('--minutes',type=int,choices=[1,5,15,30,60],default=15);p.add_argument('--duty',type=int,choices=[10,25,50],default=25);a=p.parse_args()
  print(NOTICE+'\n\nSession: '+str(a.minutes)+' minutes; approximate duty: '+str(a.duty)+'%.')
  if input('If you own or are authorised to use this device, type AGREE to start: ').strip()!='AGREE':print('No work started.');return
  base=a.url.rstrip('/')+'/api/v1/';s=requests.Session();r=s.post(base+'join',json={'consent_version':VERSION,'accept_notice':True,'authorised_device':True,'minutes':a.minutes,'duty':a.duty},timeout=20);r.raise_for_status();session=r.json();s.headers['Authorization']='Bearer '+session['token'];end=time.monotonic()+a.minutes*60

@@ -5,8 +5,10 @@
 An opt-in Telegram and browser cluster for small dataset-processing jobs.
 Phones, tablets and laptops can contribute while the worker page stays visible.
 Contributors choose their session and workload, and can leave at any time.
+The Compute website shows connected and ready devices separately. Leave safely
+finishes the current small task; immediate stop requeues unfinished work.
 
-[Open a worker](https://www.sleeping-ai.com/cluster/)
+[Open a worker](https://compute.sleeping-ai.com/)
 
 - A formal notice and explicit consent before enrolment and processing.
 - Small, versioned operations: text normalisation, SHA-256 record fingerprints

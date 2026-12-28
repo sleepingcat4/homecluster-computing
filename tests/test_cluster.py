@@ -41,3 +41,18 @@ class Tests(unittest.TestCase):
  def test_security_headers_and_no_device_identity_export(self):
   self.assertIn("worker-src 'self'",self.client.get('/').headers['content-security-policy']);self.assertNotIn('chat_id',json.dumps(self.client.get('/api/v1/stats').json()))
 if __name__=='__main__':unittest.main()
+
+class SafeLeaveTests(unittest.TestCase):
+ setUp=Tests.setUp;tearDown=Tests.tearDown;join=Tests.join;submit=Tests.submit;result=Tests.result
+ def test_drain_finishes_existing_job_without_new_assignments(self):
+  first=self.submit(replicas=1);second=self.submit(replicas=1);headers=self.join();job=self.client.post('/api/v1/device/lease',headers=headers,json={}).json()['job'];self.assertEqual(job['id'],first)
+  self.assertEqual(self.client.post('/api/v1/device/drain',headers=headers,json={}).status_code,200)
+  self.assertIsNone(self.client.post('/api/v1/device/lease',headers=headers,json={}).json()['job'])
+  self.assertEqual(self.result(headers,job).json()['state'],'completed');self.client.post('/api/v1/device/leave',headers=headers,json={});self.assertEqual(self.store.job(first)['state'],'completed');self.assertEqual(self.store.job(second)['state'],'queued')
+
+class PauseAvailabilityTests(unittest.TestCase):
+ setUp=Tests.setUp;tearDown=Tests.tearDown;join=Tests.join;submit=Tests.submit;result=Tests.result
+ def test_pause_marks_unavailable_and_resume_is_explicit(self):
+  self.submit(replicas=1);h=self.join();self.assertEqual(self.store.stats()['available_devices'],1)
+  self.client.post('/api/v1/device/abandon',headers=h,json={});self.assertEqual(self.store.stats()['available_devices'],0);self.assertEqual(self.store.stats()['online_devices'],1)
+  self.assertIsNone(self.client.post('/api/v1/device/lease',headers=h,json={}).json()['job']);self.client.post('/api/v1/device/resume',headers=h,json={});self.assertEqual(self.store.stats()['available_devices'],1)

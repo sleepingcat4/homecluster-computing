@@ -4,7 +4,7 @@ Set the private owner key in your local environment. Never put it in a browser,
 a query string, the repository or a contributor's device.
 
 ```bash
-export HOMECLUSTER_URL=https://www.sleeping-ai.com/cluster
+export HOMECLUSTER_URL=https://compute.sleeping-ai.com
 export HOMECLUSTER_API_KEY="$(cat /path/to/your/private/admin-api-key)"
 ```
 

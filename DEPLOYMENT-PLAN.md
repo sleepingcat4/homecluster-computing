@@ -1,32 +1,21 @@
-# HomeCluster deployment awaiting approval
+# Compute deployment plan
 
-Target: website host 178.104.72.25, HTTPS `https://www.sleeping-ai.com/cluster/`.
+Target: `compute.sleeping-ai.com`, resolving to the website host `178.104.72.25`.
 
-The automatic approval review rejected the original deployment because an earlier
-instruction excluded new production work on the lab host. Nothing from that
-installation was executed. This revised plan removes the passwordless sudo rule.
+- Dedicated unprivileged `homecluster` account; no sudoers rule or SSH key changes.
+- Root-only bot/API environment files under `/etc/homecluster`.
+- Private consent/job database under `/var/lib/homecluster`, never GitHub or HF.
+- One systemd application service capped at 640 MB RAM and 30% of one CPU.
+- A separate nginx virtual host and HTTPS certificate for the requested subdomain.
+  Existing website configurations and application processes remain untouched.
+- A one-minute unprivileged main-branch updater with tests, atomic releases and
+  rollback. Its service-user supervisor reloads only HomeCluster child processes.
+- Contributor CPU runs only in an explicitly started session. The host coordinates
+  small allowlisted jobs and validates samples; it runs no donated-device jobs.
+- Verify consent, private owner API, live counts, graceful leave, withdrawal,
+  mobile layout and GitHub-driven application updates before reporting deployment.
 
-Concrete changes:
-
-1. Create dedicated system user `homecluster`, with no login shell.
-2. Store private bot/API environment files in root-only `/etc/homecluster`.
-3. Keep private consent/job state under `/var/lib/homecluster`; never publish it
-   to GitHub or HF. Release cleanup never removes this database.
-4. Install one unprivileged systemd service for API, bot and launcher, capped at
-   640 MB RAM and 30% of one CPU. Dataset jobs run on opted-in contributor devices;
-   the web host only coordinates and performs small validation checks.
-5. Add an nginx `/cluster/` reverse-proxy location on the existing Sleeping AI
-   HTTPS site. Validate nginx before reload. Preserve its existing configuration
-   in a root-only backup. No DNS or certificate changes.
-6. Install an unprivileged one-minute deployment timer. It fetches the public main
-   branch, builds a separate release, runs tests, and switches the release symlink.
-   The service-user supervisor reloads only its own children. No sudoers change.
-7. Verify HTTPS, bot identity, consent/enrolment, a two-session synthetic test job,
-   withdrawal and a real GitHub-triggered revision update.
-
-Existing website services, datasets, scraper state, SSH keys and Telegram bots
-are outside this installation. The existing nginx process receives a configuration
-reload; existing website application processes are not restarted.
-
-Until approval, only code publication, documentation, CI and isolated local tests
-are performed. Server deployment and a live bot are still pending.
+The original plan was blocked by automatic review under the earlier lab-host
+restriction. This revision removes the privileged restart rule and targets the
+newly requested, already configured Compute subdomain. Installation remains
+subject to automatic approval review; the earlier blocked command was not run.
