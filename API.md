@@ -66,3 +66,57 @@ python worker_agent.py --minutes 15 --duty 25
 
 It prints the notice and requires `AGREE`, then stops after the chosen session or
 Ctrl-C. It does not install a daemon, accept shell commands or wake devices.
+
+## JSONL files
+
+Process a local, owner-supplied JSONL file in bounded batches:
+
+```bash
+python client.py process-jsonl \
+  --file input.jsonl --output validation.jsonl \
+  --operation json.validate.v1 --window 4
+```
+
+Modes are `json.validate.v1`, `text.normalize.v1` and `text.sha256.v1`, applied to
+each raw line without its line terminator. Blank lines are retained and can be
+reported as invalid JSON. Each line is limited to 8,192 Unicode characters.
+Outputs preserve input order, one result per input line. A private
+`OUTPUT.progress.json` checkpoint tracks pending jobs, input byte position and
+committed output bytes. Rerunning the same command resumes it; changed source
+files/settings and overwriting the original source are refused. Do not remove
+pending server jobs before completing or intentionally abandoning a checkpoint.
+
+## Bounded coordinator file transfers
+
+Only owner-provided files are staged. There is no arbitrary external URL fetch,
+proxy, donor filesystem access or donor credential forwarding. File chunks travel
+between the opted-in device and this coordinator, using a current expiring lease.
+A result is accepted only after its uploaded bytes match the source SHA-256.
+
+```bash
+python client.py upload-file --file sample.jsonl
+# To resume an interrupted upload, repeat with --id FILE_ID.
+python client.py transfer --id FILE_ID --offset 0 --length 65536
+python client.py wait --id JOB_ID
+python client.py artifact --id JOB_ID --output returned-chunk.bin
+```
+
+Files are capped at 64 MiB, chunks at 256 KiB and coordinator input staging at
+1 GiB. Contributors separately opt in to file transfer and choose a 5/20/50 MiB
+session payload budget. Counters exclude protocol/HTTP/TLS overhead. The default
+two-replica transfer needs two opted-in sessions. `--replicas 1` is available for
+an owner's test. Deleting a job also deletes its returned artifacts. Delete staged
+input files explicitly through `DELETE /api/v1/admin/files/FILE_ID` after dependent
+transfers finish. `GET /api/v1/admin/files` lists your staged inputs.
+
+## Native contributor telemetry
+
+```bash
+python worker_agent.py --minutes 15 --duty 25 --data-mb 5 \
+  --share-metrics --allow-transfers --link-telegram
+```
+
+All three additional flags are optional. The notice is printed and `AGREE` is
+required. Confirm the one-use link in Telegram for `/jobs` and `/usage`. CPU and
+RSS are for the agent process, not the whole device. Browser metrics limitations
+are described in [RESOURCE-METRICS.md](RESOURCE-METRICS.md).

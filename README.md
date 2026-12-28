@@ -12,7 +12,7 @@ finishes the current small task; immediate stop requeues unfinished work.
 
 - A formal notice and explicit consent before enrolment and processing.
 - Small, versioned operations: text normalisation, SHA-256 record fingerprints
-  and JSON validation. Tasks contain data, never executable programs.
+  and JSON validation, plus separately opted-in bounded file transfers. Tasks contain data, never executable programs.
 - One browser worker, short job timeouts, best-effort duty limits and pause on
   hidden pages. Mobile background availability is not guaranteed.
 - Expiring assignments, withdrawal, duplicate delivery handling and result checks.
@@ -24,7 +24,9 @@ proof of honest or independent computation: anonymous sessions can be duplicated
 Disagreements are held for review. Security-critical or exact scientific outputs
 need independent validation. One-replica jobs are only spot-checked.
 
-The initial release provides a working queue for these three operations; it does
+JSONL files are processed as resumable, ordered batches. Private Telegram `/jobs`, `/devices` and `/usage` show only a contributor’s own linked sessions. Optional native metrics report worker-process CPU/RSS; browser/iPhone metrics remain limited.
+
+This release provides a bounded task and data-transfer queue; it does
 not support arbitrary Python, native applications, model training or GPU jobs.
 Closed browsers cannot be activated remotely. Use only data that volunteers are
 allowed to receive. Donor identities are not included in exported results.
@@ -43,3 +45,5 @@ python3 -m venv .venv
 ```
 
 Inter is self-hosted under the [SIL Open Font License](static/fonts/OFL.txt).
+
+Expanded work uses the v2 notice. Existing v1 sessions keep their original operations only; transfers and optional telemetry require current consent and explicit opt-in.

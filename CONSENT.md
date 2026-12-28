@@ -1,21 +1,23 @@
 # Contribution notice
 
-Version: 2026-12-28.v1
+Version: 2026-12-28.v2
 
 VOLUNTARY COMPUTE CONTRIBUTION NOTICE
 
-Operator: Sleeping AI · HomeCluster.
+Operator: Sleeping AI · Compute (HomeCluster).
 
-Participation is optional. By accepting and starting a session, you authorise this service to use a limited share of this device’s processor, memory, electricity, battery and network connection for the dataset-processing operations described below. You must own the device or have its owner’s permission.
+Participation is optional. Start a session only on a device you own or are authorised to contribute. You authorise a limited share of its processor, memory, electricity, battery and connection for the work below. Contributions are unpaid.
 
-Approved work: text normalisation, record hashing and JSON validation. Tasks contain data, not executable programs. Additional operation types require an updated notice and renewed consent. No personal files, contacts, camera, microphone, location or other applications are accessed by this software.
+Approved work: text normalisation, record hashing, JSON/JSONL validation and small chunks of owner-provided dataset files. Jobs contain data, never programs or shell commands. Large JSONL files are split into bounded jobs; devices are not given unrestricted server access.
 
-Browser participation runs only during an explicitly started session while the page is visible. Phones and tablets may suspend the page. We cannot wake a closed browser or guarantee background availability. The optional desktop command-line worker runs only for its selected duration. You choose the session length and approximate duty cycle. Work may increase energy use, heat and data charges; browser limits are best-effort, not hardware-enforced CPU or memory quotas.
+Optional file transfers are OFF by default. If enabled, your device downloads assigned chunks from this coordinator and uploads them back to the same coordinator for integrity-checked staging. No arbitrary third-party destinations, website accounts or local files are accessed. Choose a session payload budget; payload counters exclude HTTP/TLS overhead and are not an exact network-traffic meter.
 
-You may pause, close the page or withdraw at any time. Withdrawal stops future work and cancels outstanding assignments; already accepted processing results may be retained and used or published by the operator. Telegram /withdraw revokes Telegram-linked sessions; anonymous sessions can be withdrawn from their worker page.
+Optional resource reports are OFF by default. With permission, the native agent reports its own process CPU and resident RAM. Browsers can report task wall time and, where available, a JavaScript-heap estimate. These are not measurements of whole-device CPU/RAM; iPhone browsers may provide no memory metric. Reports are self-reported, not hardware-attested. Private Telegram /jobs, /devices and /usage show only your linked sessions and assigned job descriptions, counts and resource reports; no raw dataset records are sent to Telegram.
 
-We store a random worker identifier, consent version and timestamp, session settings, activity counters and task submissions. Telegram-linked sessions additionally store your chat ID so the bot can revoke those sessions. We do not request your phone number, username or personal messages. Connection details may appear in ordinary security logs. Session and job records are retained for up to 30 days unless deleted sooner. Accepted dataset outputs exported by the operator can be retained separately; exported outputs do not include donor identities.
+Browser work runs only in an explicitly started, visible-page session. Phones may suspend it; closed browsers cannot be activated remotely. Choose duration and approximate duty. Browser limits are best-effort, not operating-system quotas. Work can increase energy use, heat and data charges. No contacts, microphone, camera, location or other applications are accessed.
 
-The operator must submit only public or otherwise authorised-for-volunteers data. A contributor can inspect the data assigned to their own browser. Contributions are voluntary and unpaid, with no promise of compensation, continuous availability or error-free results.
+Leave safely finishes the current small task and stops new assignments. Pause or close the page to stop immediately; unfinished work is requeued. Abrupt disconnects recover through lease expiry. Already accepted results remain available to the operator and may be used or published. /withdraw revokes Telegram-linked sessions; anonymous sessions use their page controls. Linking an existing session to Telegram requires a one-use code and confirmation in the bot.
 
-Accept only if you understand and agree to these terms. No processing starts until you explicitly start a worker session.
+We store a random worker identifier, consent version/time, chosen limits, byte counters, job submissions and optional resource reports. Linked sessions also store the Telegram chat ID. We do not request phone numbers, usernames or personal messages. Connection details may appear in ordinary security logs. Session/job records are kept for up to 30 days; owner-staged files are subject to a bounded quota and explicit deletion. Exported dataset results may be retained separately and exclude donor identities.
+
+The operator must provide only public or otherwise authorised-for-volunteers data. Contributors can inspect their assigned data. There is no promise of compensation, continuous availability or error-free output. Further operation types require renewed consent. Accept this notice before starting; additional transfers and telemetry require their own opt-ins.

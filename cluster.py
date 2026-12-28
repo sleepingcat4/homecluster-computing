@@ -6,13 +6,14 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,ConfigDict,Field,model_validator
 from operations import OPS,compute,valid_shape
-from notice import NOTICE,VERSION
+from notice import NOTICE,VERSION,LEGACY_VERSION
+from features import FeatureStore,Heartbeat,install_routes
 
 class Strict(BaseModel):model_config=ConfigDict(extra='forbid')
 class Join(Strict):
- consent_version:str;accept_notice:bool;authorised_device:bool;minutes:Literal[1,5,15,30,60]=15;duty:Literal[10,25,50]=25;grant:str|None=None
+ consent_version:str;accept_notice:bool;authorised_device:bool;minutes:Literal[1,5,15,30,60]=15;duty:Literal[10,25,50]=25;grant:str|None=None;client_kind:Literal['browser','native']='browser';share_metrics:bool=False;allow_transfer:bool=False;data_mb:Literal[5,20,50]=5
 class Submit(Strict):
- operation:Literal['text.normalize.v1','text.sha256.v1','json.validate.v1'];records:list[str]=Field(min_length=1,max_length=128);replicas:Literal[1,2]=2;data_classification:Literal['public','authorised_for_volunteers']
+ operation:Literal['text.normalize.v1','text.sha256.v1','json.validate.v1','transfer.roundtrip.v1'];label:str=Field(default='',max_length=80);idempotency_key:str|None=Field(default=None,min_length=8,max_length=64);records:list[str]=Field(min_length=1,max_length=128);replicas:Literal[1,2]=2;data_classification:Literal['public','authorised_for_volunteers']
  @model_validator(mode='after')
  def sizes(self):
   try:amount=sum(len(s.encode('utf-8')) for s in self.records)
@@ -23,7 +24,7 @@ class Result(Strict):job_id:str;lease_token:str;results:list[Any]=Field(max_leng
 def hashed(value):return hashlib.sha256(value.encode()).hexdigest()
 def canonical(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'))
 
-class Store:
+class Store(FeatureStore):
  def __init__(self,path):
   self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True);self.lock=threading.RLock()
   with self.db() as db:db.executescript('''
@@ -38,7 +39,9 @@ class Store:
   CREATE TABLE IF NOT EXISTS bot_state(key TEXT PRIMARY KEY,value TEXT);
   ''')
   with self.db() as db:
+   db.execute('BEGIN IMMEDIATE')
    if 'draining' not in [r[1] for r in db.execute('pragma table_info(devices)')]:db.execute('alter table devices add column draining INTEGER DEFAULT 0')
+   self.features_schema(db)
  @contextlib.contextmanager
  def db(self):
   with self.lock:
@@ -67,10 +70,11 @@ class Store:
     chat=row['chat_id'];db.execute('delete from grants where hash=?',(hashed(data.grant),))
    if db.execute('select count(*) from devices where expires>? and revoked=0',(now,)).fetchone()[0]>=10000:raise HTTPException(503,'Cluster registration capacity reached')
    db.execute('insert into devices(id,token_hash,chat_id,version,created,expires,last_seen,duty) values(?,?,?,?,?,?,?,?)',(ident,hashed(token),chat,VERSION,now,now+data.minutes*60,now,data.duty))
+   db.execute('update devices set client_kind=?,share_metrics=?,allow_transfer=?,byte_limit=? where id=?',(data.client_kind,int(data.share_metrics),int(data.allow_transfer),data.data_mb*1024**2,ident))
   return {'device_id':ident,'token':token,'expires_at':now+data.minutes*60,'consent_version':VERSION,'lease_seconds':120}
  def device(self,db,token,active=True):
   row=db.execute('select * from devices where token_hash=?',(hashed(token or ''),)).fetchone()
-  if not row or (active and (row['revoked'] or row['expires']<time.time() or row['version']!=VERSION)):raise HTTPException(401,'Session expired or withdrawn; start a new consented session')
+  if not row or (active and (row['revoked'] or row['expires']<time.time() or row['version'] not in (VERSION,LEGACY_VERSION))):raise HTTPException(401,'Session expired or withdrawn; start a new consented session')
   return row
  def leave(self,token):
   with self.db() as db:
@@ -84,17 +88,27 @@ class Store:
   with self.db() as db:
    d=self.device(db,token);db.execute('update devices set draining=1 where id=?',(d['id'],))
   return {'draining':True}
- def beat(self,token):
+ def beat(self,token,metrics=None):
   with self.db() as db:
    d=self.device(db,token);db.execute('update devices set last_seen=? where id=?',(time.time(),d['id']))
+   if d['share_metrics'] and d['version']==VERSION and metrics:
+    values=metrics.model_dump(exclude_none=True)
+    if d['client_kind']=='browser':values={k:v for k,v in values.items() if k=='browser_heap_bytes'}
+    db.execute('insert or replace into telemetry values(?,?,?)',(d['id'],canonical(values),time.time()))
   return {'active':True,'expires_at':d['expires']}
- def enqueue(self,data):
-  ident=secrets.token_hex(16)
+ def enqueue(self,data,allow_transfer=False):
+  if data.operation=='transfer.roundtrip.v1' and not allow_transfer:raise HTTPException(400,'Use the bounded transfer endpoint')
+  ident=hashed('job:'+data.idempotency_key)[:32] if data.idempotency_key else secrets.token_hex(16)
   with self.db() as db:
    self.prune(db)
+   existing=db.execute('select * from jobs where id=?',(ident,)).fetchone()
+   if existing:
+    if existing['operation']!=data.operation or existing['records']!=canonical(data.records) or existing['replicas']!=data.replicas or existing['classification']!=data.data_classification:raise HTTPException(409,'Idempotency key reused for different inputs')
+    return {'id':ident,'state':existing['state'],'replicas':existing['replicas']}
    if db.execute("select count(*) from jobs where state='queued'").fetchone()[0]>=1000:raise HTTPException(429,'Queue full; submit smaller batches after earlier jobs complete')
    if shutil.disk_usage(self.path.parent).free<2*1024**3:raise HTTPException(503,'Coordinator storage reserve reached')
    db.execute('insert into jobs(id,operation,records,classification,replicas,created) values(?,?,?,?,?,?)',(ident,data.operation,canonical(data.records),data.data_classification,data.replicas,time.time()))
+   db.execute('update jobs set label=? where id=?',(' '.join(data.label.split()),ident))
   return {'id':ident,'state':'queued','replicas':data.replicas}
  def lease(self,token):
   now=time.time()
@@ -102,10 +116,18 @@ class Store:
    self.prune(db);d=self.device(db,token);db.execute('update devices set last_seen=? where id=?',(now,d['id']))
    if d['draining']:return {'job':None}
    if db.execute("select 1 from attempts where device_id=? and status='leased'",(d['id'],)).fetchone():raise HTTPException(409,'One active job per device')
-   job=db.execute("select * from jobs j where state='queued' and not exists(select 1 from attempts a where a.job_id=j.id and a.device_id=? and a.status in ('leased','submitted')) and (select count(*) from attempts a where a.job_id=j.id and a.status in ('leased','submitted'))<j.replicas order by created limit 1",(d['id'],)).fetchone()
+   jobs=db.execute("select * from jobs j where state='queued' and (operation!='transfer.roundtrip.v1' or ?=1) and not exists(select 1 from attempts a where a.job_id=j.id and a.device_id=? and a.status in ('leased','submitted')) and (select count(*) from attempts a where a.job_id=j.id and a.status in ('leased','submitted'))<j.replicas order by created limit 20",(int(d['allow_transfer'] and d['version']==VERSION),d['id'])).fetchall()
+   job=None
+   for candidate in jobs:
+    estimated=len(candidate['records'].encode())+512*1024
+    if candidate['operation']=='transfer.roundtrip.v1':estimated+=2*json.loads(json.loads(candidate['records'])[0])['length']
+    if d['bytes_down']+d['bytes_up']+estimated<=d['byte_limit']:job=candidate;break
+   if jobs and not job:
+    db.execute('update devices set draining=2 where id=?',(d['id'],));return {'job':None,'reason':'data_budget'}
    if not job:return {'job':None}
+   db.execute('update devices set bytes_down=bytes_down+? where id=?',(len(job['records'].encode()),d['id']))
    nonce=secrets.token_urlsafe(24);db.execute("insert or replace into attempts(job_id,device_id,nonce_hash,expires,status) values(?,?,?,?,'leased')",(job['id'],d['id'],hashed(nonce),now+120))
-   return {'job':{'id':job['id'],'operation':job['operation'],'records':json.loads(job['records']),'lease_token':nonce,'expires_at':now+120}}
+   return {'job':{'id':job['id'],'operation':job['operation'],'label':job['label'],'records':json.loads(job['records']),'lease_token':nonce,'expires_at':now+120}}
  def abandon(self,token):
   with self.db() as db:
    d=self.device(db,token,False);db.execute('update devices set draining=2 where id=?',(d['id'],));db.execute("update attempts set status='abandoned' where device_id=? and status='leased'",(d['id'],))
@@ -119,11 +141,14 @@ class Store:
    if not job or not a or not hmac.compare_digest(a['nonce_hash'],hashed(data.lease_token)):raise HTTPException(403,'Invalid lease')
    if a['status']=='submitted' and a['digest']==digest:return {'accepted':True,'state':job['state']}
    if job['state']!='queued' or a['status']!='leased' or a['expires']<time.time():raise HTTPException(409,'Lease no longer active')
+   if job['operation']=='transfer.roundtrip.v1':self.transfer_proof(db,data.job_id,d['id'])
+   if d['bytes_down']+d['bytes_up']+len(encoded.encode())>d['byte_limit']:raise HTTPException(429,'Session payload budget reached')
    records=json.loads(job['records']);good=len(records)==len(data.results) and all(valid_shape(job['operation'],s,r) for s,r in zip(records,data.results))
    if good:
     samples=secrets.SystemRandom().sample(range(len(records)),min(8,len(records)));good=all(compute(job['operation'],records[i])==data.results[i] for i in samples)
    if not good:
     db.execute("update attempts set status='invalid' where job_id=? and device_id=?",(data.job_id,d['id']));db.execute('update devices set strikes=strikes+1,revoked=case when strikes>=2 then 1 else revoked end where id=?',(d['id'],));db.commit();raise HTTPException(422,'Result validation failed')
+   db.execute('update devices set bytes_up=bytes_up+? where id=?',(len(encoded.encode()),d['id']))
    db.execute("update attempts set status='submitted',digest=?,result=?,elapsed_ms=? where job_id=? and device_id=?",(digest,encoded,data.elapsed_ms,data.job_id,d['id']))
    reports=db.execute("select digest,result from attempts where job_id=? and status='submitted'",(data.job_id,)).fetchall()
    if len(reports)>=job['replicas']:
@@ -173,7 +198,7 @@ def create_app(path,admin_key):
  @app.post('/api/v1/device/drain')
  def drain(authorization:str|None=Header(default=None)):return store.drain(worker(authorization))
  @app.post('/api/v1/device/heartbeat')
- def beat(authorization:str|None=Header(default=None)):return store.beat(worker(authorization))
+ def beat(data:Heartbeat|None=None,authorization:str|None=Header(default=None)):return store.beat(worker(authorization),data)
  @app.post('/api/v1/device/leave')
  def leave(authorization:str|None=Header(default=None)):return store.leave(worker(authorization))
  @app.post('/api/v1/device/abandon')
@@ -200,8 +225,13 @@ def create_app(path,admin_key):
  @app.delete('/api/v1/admin/jobs/{ident}')
  def delete(ident:str,authorization:str|None=Header(default=None)):
   owner(authorization)
-  with store.db() as db:db.execute('delete from attempts where job_id=?',(ident,));db.execute('delete from jobs where id=?',(ident,))
+  with store.db() as db:
+   for row in db.execute('select path from transfers where job_id=?',(ident,)):
+    p=Path(row['path'])
+    if p.parent==store.file_root:p.unlink(missing_ok=True)
+   db.execute('delete from transfers where job_id=?',(ident,));db.execute('delete from attempts where job_id=?',(ident,));db.execute('delete from jobs where id=?',(ident,))
   return {'deleted':True}
+ install_routes(app,store,owner,worker)
  @app.get('/')
  def index():return FileResponse(Path(__file__).parent/'static/index.html')
  app.mount('/static',StaticFiles(directory=Path(__file__).parent/'static'),name='static')
