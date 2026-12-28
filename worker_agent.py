@@ -20,7 +20,7 @@ def main():
    if not job:time.sleep(min(4,max(0,end-time.monotonic())));continue
    if job.get('operation') not in ('text.normalize.v1','text.sha256.v1','json.validate.v1') or not isinstance(job.get('records'),list) or len(job['records'])>128 or any(not isinstance(x,str) or len(x)>8192 for x in job['records']) or sum(len(x.encode('utf-8')) for x in job['records'])>256*1024:raise ValueError('Assignment exceeds approved operation or data bounds')
    begin=time.monotonic();results=[compute(job['operation'],text) for text in job['records']];elapsed=(time.monotonic()-begin)*1000
-   r=s.post(base+'device/result',json={'job_id':job['id'],'lease_token':job['lease_token'],'results':results,'elapsed_ms':elapsed},timeout=20);r.raise_for_status();print('Returned job:',job['id'],'·',r.json()['state']);time.sleep(min(max(1,elapsed/1000*(100/a.duty-1)),max(0,end-time.monotonic())))
+   r=s.post(base+'device/result',data=json.dumps({'job_id':job['id'],'lease_token':job['lease_token'],'results':results,'elapsed_ms':elapsed},ensure_ascii=False).encode('utf-8'),headers={'Content-Type':'application/json'},timeout=20);r.raise_for_status();print('Returned job:',job['id'],'·',r.json()['state']);time.sleep(min(max(1,elapsed/1000*(100/a.duty-1)),max(0,end-time.monotonic())))
  except KeyboardInterrupt:print('\nStopping.')
  finally:
   try:s.post(base+'device/leave',json={},timeout=10).raise_for_status()

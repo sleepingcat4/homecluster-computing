@@ -4,9 +4,9 @@ from pathlib import Path
 import requests
 class Client:
  def __init__(self,url=None,key=None):
-  self.url=(url or os.environ.get('HOMECLUSTER_URL','https://compute.sleeping-ai.com/')).rstrip('/');self.session=requests.Session();self.session.headers['Authorization']='Bearer '+(key or os.environ['HOMECLUSTER_API_KEY'])
+  self.url=(url or os.environ.get('HOMECLUSTER_URL','https://compute.sleeping-ai.com/')).rstrip('/');self.session=requests.Session();self.session.headers['Authorization']='Bearer '+(key or os.environ['HOMECLUSTER_API_KEY']);self.session.headers['Content-Type']='application/json'
  def submit(self,operation,records,replicas=2,classification='public'):
-  r=self.session.post(self.url+'/api/v1/admin/jobs',json={'operation':operation,'records':records,'replicas':replicas,'data_classification':classification},timeout=30);r.raise_for_status();return r.json()
+  r=self.session.post(self.url+'/api/v1/admin/jobs',data=json.dumps({'operation':operation,'records':records,'replicas':replicas,'data_classification':classification},ensure_ascii=False).encode('utf-8'),timeout=30);r.raise_for_status();return r.json()
  def result(self,ident):
   r=self.session.get(self.url+'/api/v1/admin/jobs/'+ident,timeout=30);r.raise_for_status();return r.json()
  def wait(self,ident,timeout=3600):

@@ -41,3 +41,5 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m unittest discover -s tests -v
 ```
+
+Inter is self-hosted under the [SIL Open Font License](static/fonts/OFL.txt).
