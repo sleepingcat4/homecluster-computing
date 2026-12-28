@@ -8,7 +8,9 @@ class Bot:
  def __init__(self):
   self.token=os.environ['BOT_TOKEN'];self.url=os.environ.get('PUBLIC_URL','https://www.sleeping-ai.com/cluster/');self.store=Store(os.environ.get('STATE_DB','/var/lib/homecluster/state.sqlite3'));self.session=requests.Session()
  def call(self,method,**payload):
-  r=self.session.post(f'https://api.telegram.org/bot{self.token}/{method}',json=payload,timeout=(10,40));r.raise_for_status();body=r.json()
+  try:
+   r=self.session.post(f'https://api.telegram.org/bot{self.token}/{method}',json=payload,timeout=(10,40));r.raise_for_status();body=r.json()
+  except requests.RequestException:raise RuntimeError('Telegram transport failed') from None
   if not body.get('ok'):raise RuntimeError('Telegram operation failed')
   return body['result']
  def send(self,chat,text,**extra):return self.call('sendMessage',chat_id=chat,text=text,link_preview_options={'is_disabled':True},**extra)
