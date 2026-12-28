@@ -19,8 +19,7 @@ dropping privileges. Never add them to git. Generate the owner key with
 builds a separate release, installs dependencies, runs tests and JavaScript syntax
 checks, then atomically switches the current symlink and restarts only HomeCluster.
 Failed health checks restore the previous release. State/databases are never
-removed by release cleanup. The updater has narrowly scoped sudo permission to
-restart only `homecluster-api.service` and `homecluster-bot.service`.
+removed by release cleanup. A root-owned supervisor runs as the service user, watches the release symlink and reloads its own API/bot child processes. The updater has no sudo permission.
 
 The main branch is a production trust boundary: anyone able to push to it can
 change production behaviour. Restrict write access and protect that branch.
@@ -33,6 +32,8 @@ consent notice version whenever adding operations or changing contribution scope
 old sessions then require renewed consent.
 
 ```bash
-systemctl status homecluster-api homecluster-bot homecluster-deploy.timer
-journalctl -u homecluster-api -u homecluster-bot --since '10 minutes ago'
+systemctl status homecluster homecluster-deploy.timer
+journalctl -u homecluster --since '10 minutes ago'
 ```
+
+Service units and the root-owned launcher are infrastructure and require a separate administrator installation when changed. Main-branch updates automatically activate application code and static assets, without a sudoers rule or website-service restarts.

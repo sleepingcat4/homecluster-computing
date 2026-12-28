@@ -1,12 +1,13 @@
 [Unit]
-Description=Sleeping AI HomeCluster coordinator
+Description=Sleeping AI HomeCluster API and consent bot
 After=network-online.target
 [Service]
 User=homecluster
 Group=homecluster
-WorkingDirectory=/srv/homecluster/current
+WorkingDirectory=/srv/homecluster
 EnvironmentFile=/etc/homecluster/api.env
-ExecStart=/srv/homecluster/current/.venv/bin/uvicorn api:app --host 127.0.0.1 --port 18881 --workers 1 --no-access-log
+EnvironmentFile=/etc/homecluster/bot.env
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/homecluster-supervisor
 Restart=on-failure
 RestartSec=5
 UMask=0077
@@ -15,9 +16,10 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/lib/homecluster
-MemoryMax=512M
-CPUQuota=20%
-TasksMax=80
+MemoryMax=640M
+CPUQuota=30%
+TasksMax=96
 Nice=10
+TimeoutStopSec=15
 [Install]
 WantedBy=multi-user.target

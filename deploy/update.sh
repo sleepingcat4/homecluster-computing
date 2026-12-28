@@ -18,14 +18,13 @@ node --check static/compute.js
 OLD=$(readlink "$BASE/current" || true)
 ln -sfn "$TARGET" "$BASE/current.next"
 mv -Tf "$BASE/current.next" "$BASE/current"
-sudo /usr/bin/systemctl restart homecluster-api.service homecluster-bot.service
 OK=0
-for attempt in $(seq 1 15); do
- if curl -fsS http://127.0.0.1:18881/health >/dev/null; then OK=1; break; fi
+for attempt in $(seq 1 45); do
+ if curl -fsS http://127.0.0.1:18881/health | python3 -c 'import json,sys; raise SystemExit(0 if json.load(sys.stdin).get("revision")==sys.argv[1] else 1)' "$REV" 2>/dev/null; then OK=1; break; fi
  sleep 1
 done
 if [ "$OK" != 1 ]; then
- if [ -n "$OLD" ]; then ln -sfn "$OLD" "$BASE/current.rollback"; mv -Tf "$BASE/current.rollback" "$BASE/current"; sudo /usr/bin/systemctl restart homecluster-api.service homecluster-bot.service; fi
+ if [ -n "$OLD" ]; then ln -sfn "$OLD" "$BASE/current.rollback"; mv -Tf "$BASE/current.rollback" "$BASE/current"; fi
  exit 1
 fi
 printf 'Deployed %s\n' "$REV"

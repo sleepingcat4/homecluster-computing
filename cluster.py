@@ -142,7 +142,7 @@ def create_app(path,admin_key):
   if not auth or not auth.startswith('Bearer '):raise HTTPException(401,'Worker session required')
   return auth[7:]
  @app.get('/health')
- def health():return {'ok':True,'notice_version':VERSION}
+ def health():return {'ok':True,'notice_version':VERSION,'revision':os.environ.get('APP_REVISION','development')}
  @app.get('/api/v1/notice')
  def notice():return {'version':VERSION,'text':NOTICE,'operations':OPS}
  @app.get('/api/v1/stats')
