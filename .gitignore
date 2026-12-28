@@ -6,3 +6,5 @@ __pycache__/
 *.sqlite*
 *.log
 .pytest_cache/
+
+.DS_Store
