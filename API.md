@@ -82,7 +82,7 @@ each raw line without its line terminator. Blank lines are retained and can be
 reported as invalid JSON. Each line is limited to 8,192 Unicode characters.
 Outputs preserve input order, one result per input line. A private
 `OUTPUT.progress.json` checkpoint tracks pending jobs, input byte position and
-committed output bytes. Rerunning the same command resumes it; changed source
+committed output bytes. `OUTPUT.jobs.jsonl` records completed batch IDs and line ranges for audit and later cleanup. Rerunning the same command resumes it; changed source
 files/settings and overwriting the original source are refused. Do not remove
 pending server jobs before completing or intentionally abandoning a checkpoint.
 

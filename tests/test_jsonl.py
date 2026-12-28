@@ -10,7 +10,7 @@ class FakeClient:
 class Tests(unittest.TestCase):
  def test_order_resume_and_original_retention(self):
   with tempfile.TemporaryDirectory() as d:
-   p=Path(d)/'input.jsonl';raw='\n'.join(json.dumps({'n':n}) for n in range(300))+'\n';p.write_text(raw);out=Path(d)/'out.jsonl';client=FakeClient();r=process(client,p,out,'json.validate.v1',window=3);self.assertEqual(r['completed_lines'],300);self.assertEqual(client.submissions,3);self.assertEqual(p.read_text(),raw);self.assertEqual(len(out.read_text().splitlines()),300)
+   p=Path(d)/'input.jsonl';raw='\n'.join(json.dumps({'n':n}) for n in range(300))+'\n';p.write_text(raw);out=Path(d)/'out.jsonl';client=FakeClient();r=process(client,p,out,'json.validate.v1',window=3);self.assertEqual(r['completed_lines'],300);self.assertEqual(client.submissions,3);self.assertEqual(len(Path(r['job_manifest']).read_text().splitlines()),3);self.assertEqual(p.read_text(),raw);self.assertEqual(len(out.read_text().splitlines()),300)
    with out.open('ab') as f:f.write(b'uncommitted tail')
    process(client,p,out,'json.validate.v1',window=3);self.assertEqual(len(out.read_text().splitlines()),300);self.assertEqual(client.submissions,3)
  def test_refuses_source_overwrite_and_changed_input(self):

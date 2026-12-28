@@ -159,7 +159,7 @@ class Store(FeatureStore):
    self.prune(db);return {'online_devices':db.execute('select count(*) from devices where revoked=0 and expires>? and last_seen>?',(time.time(),time.time()-45)).fetchone()[0],'available_devices':db.execute('select count(*) from devices where revoked=0 and draining=0 and expires>? and last_seen>?',(time.time(),time.time()-45)).fetchone()[0],'jobs':dict(db.execute('select state,count(*) from jobs group by state')),'operations':list(OPS)}
  def job(self,ident):
   with self.db() as db:
-   r=db.execute('select id,operation,replicas,state,created,result,verification from jobs where id=?',(ident,)).fetchone()
+   r=db.execute('select id,operation,label,replicas,state,created,result,verification from jobs where id=?',(ident,)).fetchone()
    if not r:raise HTTPException(404,'Unknown job')
    result=dict(r);result['result']=json.loads(result['result']) if result['result'] else None;return result
 
@@ -212,7 +212,7 @@ def create_app(path,admin_key):
  @app.get('/api/v1/admin/jobs')
  def jobs(authorization:str|None=Header(default=None)):
   owner(authorization)
-  with store.db() as db:return {'jobs':[dict(r) for r in db.execute('select id,operation,state,replicas,created from jobs order by created desc limit 100')]}
+  with store.db() as db:return {'jobs':[dict(r) for r in db.execute('select id,operation,label,state,replicas,created from jobs order by created desc limit 100')]}
  @app.get('/api/v1/admin/jobs/{ident}/attempts')
  def attempts(ident:str,authorization:str|None=Header(default=None)):
   owner(authorization)

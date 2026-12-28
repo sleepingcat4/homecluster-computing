@@ -10,15 +10,16 @@ def process(client,source,output,operation,replicas=2,classification='public',wi
  if operation not in ('json.validate.v1','text.normalize.v1','text.sha256.v1'):raise ValueError('Unsupported JSONL operation')
  if not 1<=window<=16:raise ValueError('Window must be 1–16')
  checkpoint=Path(str(output)+'.progress.json');signature={'source':str(source),'size':source.stat().st_size,'mtime_ns':source.stat().st_mtime_ns,'operation':operation,'replicas':replicas,'classification':classification}
- state={'signature':signature,'input_offset':0,'next_line':1,'output_bytes':0,'completed_lines':0,'pending':[]}
+ state={'signature':signature,'input_offset':0,'next_line':1,'output_bytes':0,'completed_lines':0,'journal_bytes':0,'pending':[]}
  if checkpoint.exists():
   state=json.loads(checkpoint.read_text())
   if state['signature']!=signature:raise ValueError('Source/settings changed; preserve this checkpoint and choose a new output')
  elif output.exists():raise ValueError('Output already exists without a checkpoint; choose another path')
  if state['output_bytes'] and (not output.exists() or output.stat().st_size<state['output_bytes']):raise ValueError('Output is missing committed bytes')
  output.parent.mkdir(parents=True,exist_ok=True)
- with source.open('rb') as inp,output.open('r+b' if output.exists() else 'w+b') as out:
-  out.truncate(state['output_bytes']);out.seek(state['output_bytes']);inp.seek(state['input_offset']);pending=collections.deque(state['pending']);eof=False
+ manifest=Path(str(output)+'.jobs.jsonl')
+ with source.open('rb') as inp,output.open('r+b' if output.exists() else 'w+b') as out,manifest.open('r+b' if manifest.exists() else 'w+b') as journal:
+  output.chmod(0o600);manifest.chmod(0o600);journal.truncate(state.get('journal_bytes',0));journal.seek(state.get('journal_bytes',0));out.truncate(state['output_bytes']);out.seek(state['output_bytes']);inp.seek(state['input_offset']);pending=collections.deque(state['pending']);eof=False
   def persist():state['pending']=list(pending);save(checkpoint,state)
   while pending or not eof:
    while not eof and len(pending)<window:
@@ -39,6 +40,6 @@ def process(client,source,output,operation,replicas=2,classification='public',wi
    item=pending[0];job=client.wait(item['id'],timeout=timeout)
    if job['state']!='completed' or not isinstance(job.get('result'),list) or len(job['result'])!=item['count']:raise RuntimeError('Batch did not produce an accepted result: '+item['id'])
    for value in job['result']:out.write((json.dumps(value,ensure_ascii=False,separators=(',',':'))+'\n').encode())
-   out.flush();os.fsync(out.fileno());pending.popleft();state['completed_lines']+=item['count'];state['output_bytes']=out.tell();persist()
+   out.flush();os.fsync(out.fileno());journal.write((json.dumps(item,separators=(',',':'))+'\n').encode());journal.flush();os.fsync(journal.fileno());state['journal_bytes']=journal.tell();pending.popleft();state['completed_lines']+=item['count'];state['output_bytes']=out.tell();persist()
   state['complete']=True;persist()
- return {'output':str(output),'completed_lines':state['completed_lines'],'checkpoint':str(checkpoint),'complete':True}
+ return {'output':str(output),'completed_lines':state['completed_lines'],'checkpoint':str(checkpoint),'job_manifest':str(manifest),'complete':True}
