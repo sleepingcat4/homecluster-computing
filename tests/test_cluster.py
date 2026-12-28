@@ -1,4 +1,6 @@
 import json,tempfile,time,unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 from pathlib import Path
 from fastapi.testclient import TestClient
 from cluster import Store,create_app,Join,Submit,Result
@@ -7,8 +9,9 @@ from notice import VERSION
 KEY='owner-test-key-with-at-least-32-characters'
 class Tests(unittest.TestCase):
  def setUp(self):
+  self.disk=patch('cluster.shutil.disk_usage',return_value=SimpleNamespace(free=10*1024**3));self.disk.start()
   self.tmp=tempfile.TemporaryDirectory();self.app=create_app(Path(self.tmp.name)/'state.sqlite3',KEY);self.client=TestClient(self.app);self.store=self.app.state.store
- def tearDown(self):self.tmp.cleanup()
+ def tearDown(self):self.tmp.cleanup();self.disk.stop()
  def join(self,**kwargs):
   data={'consent_version':VERSION,'accept_notice':True,'authorised_device':True,'minutes':15,'duty':25,**kwargs};r=self.client.post('/api/v1/join',json=data);self.assertEqual(r.status_code,200);return {'Authorization':'Bearer '+r.json()['token']}
  def submit(self,**kwargs):
@@ -36,6 +39,9 @@ class Tests(unittest.TestCase):
  def test_job_size_and_grant_replay(self):
   grant=self.store.grant(77);self.join(grant=grant);r=self.client.post('/api/v1/join',json={'consent_version':VERSION,'accept_notice':True,'authorised_device':True,'grant':grant});self.assertEqual(r.status_code,400)
   r=self.client.post('/api/v1/admin/jobs',headers={'Authorization':'Bearer '+KEY},json={'operation':'text.normalize.v1','records':['a'*8193],'data_classification':'public'});self.assertEqual(r.status_code,422)
+ def test_storage_reserve_rejects_submission(self):
+  with patch('cluster.shutil.disk_usage',return_value=SimpleNamespace(free=1024**3)):
+   r=self.client.post('/api/v1/admin/jobs',headers={'Authorization':'Bearer '+KEY},json={'operation':'text.normalize.v1','records':['x'],'data_classification':'public'});self.assertEqual(r.status_code,503)
  def test_json_and_hash(self):
   self.assertEqual(compute('json.validate.v1','NaN'),{'valid':False,'kind':None});self.assertEqual(compute('json.validate.v1','true'),{'valid':True,'kind':'boolean'});self.assertEqual(compute('text.sha256.v1','abc'),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
  def test_security_headers_and_no_device_identity_export(self):

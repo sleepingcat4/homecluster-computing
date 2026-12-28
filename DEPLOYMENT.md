@@ -2,7 +2,7 @@
 
 The coordinator and bot use a dedicated unprivileged `homecluster` account.
 Runtime state stays in `/var/lib/homecluster`, separate from release directories.
-Root-owned systemd units apply memory/CPU caps; nginx exposes HTTPS `/cluster/`
+Root-owned systemd units apply memory/CPU caps; nginx exposes the separate HTTPS host `compute.sleeping-ai.com`
 and the Python API listens only on loopback. Existing website services are not
 part of the deployment or restart list.
 
